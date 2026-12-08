@@ -55,6 +55,8 @@ OFFICIAL_HOSTS = {
     "google_calendar": ("googleapis.com",),
     "google_drive": ("googleapis.com",),
     "facebook": ("graph.facebook.com",),
+    # Outlook.com / Hotmail mail through Microsoft Graph (exact host only).
+    "outlook-mail": ("graph.microsoft.com",),
     "figma": ("api.figma.com",),
     "figma-api": ("api.figma.com",),
     "github": ("api.github.com",),
@@ -692,7 +694,7 @@ def cmd_call(code, method, url, args):
         sys.stdout.write(scrub(text, token, *secrets))
         if not text.endswith("\n"):
             sys.stdout.write("\n")
-    elif status == 204:
+    elif status in (202, 204):  # accepted / no content (Graph sendMail answers 202)
         print("{}")
     return 0
 

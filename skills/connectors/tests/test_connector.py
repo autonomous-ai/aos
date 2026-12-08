@@ -129,6 +129,46 @@ class ConnectorHelperTests(HelperTestCase):
         code, _, _ = self.run_main('call', 'google_calendar', 'GET', 'https://googleapis.com.evil.example/x')
         self.assertEqual(code, 4)
 
+    def test_outlook_mail_calls_graph_with_bearer(self):
+        self.write('outlook-mail', {
+            'auth_type': 'oauth', 'access_token': TOKEN, 'refresh_token': 'r', 'refresh': True,
+            'expires_at': int(time.time()) + 3600,
+        })
+        seen = {}
+
+        def fake_urlopen(req, timeout):
+            seen['url'] = req.full_url
+            seen['auth'] = req.get_header('Authorization')
+            seen['prefer'] = req.get_header('Prefer')
+            return FakeResponse('{"value": []}')
+
+        with patch.object(self.mod._OPENER, 'open', fake_urlopen):
+            code, out, _ = self.run_main(
+                'call', 'outlook-mail', 'GET', 'https://graph.microsoft.com/v1.0/me/messages',
+                '--query', '$search="from:anna"', '--header', 'Prefer:outlook.body-content-type="text"')
+        self.assertEqual(code, 0)
+        self.assertEqual(seen['auth'], 'Bearer ' + TOKEN)
+        self.assertEqual(seen['prefer'], 'outlook.body-content-type="text"')
+        self.assertTrue(seen['url'].startswith('https://graph.microsoft.com/v1.0/me/messages?%24search='))
+        self.assertEqual(json.loads(out), {'value': []})
+
+    def test_outlook_mail_send_accepted_prints_empty_object(self):
+        self.write('outlook-mail', {'auth_type': 'oauth', 'access_token': TOKEN})
+        with patch.object(self.mod._OPENER, 'open', lambda req, timeout: FakeResponse('', status=202)):
+            code, out, _ = self.run_main(
+                'call', 'outlook-mail', 'POST', 'https://graph.microsoft.com/v1.0/me/sendMail', '--json', '{}')
+        self.assertEqual(code, 0)
+        self.assertEqual(out.strip(), '{}')
+
+    def test_outlook_mail_refuses_other_microsoft_hosts(self):
+        self.write('outlook-mail', {'auth_type': 'oauth', 'access_token': TOKEN})
+        for url in ('https://login.microsoftonline.com/x', 'https://outlook.office.com/api/v2.0/me',
+                    'https://graph.microsoft.com.evil.example/v1.0/me'):
+            with patch.object(self.mod._OPENER, 'open') as urlopen:
+                code, _, _ = self.run_main('call', 'outlook-mail', 'GET', url)
+            self.assertEqual(code, 4, url)
+            urlopen.assert_not_called()
+
     def test_refuses_plain_http(self):
         code, _, _ = self.run_main('call', 'google_calendar', 'GET', 'http://www.googleapis.com/x')
         self.assertEqual(code, 4)
