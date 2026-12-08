@@ -93,6 +93,9 @@ if [ "$SKIP_DEPS" = "0" ]; then
   export UV_CACHE_DIR="$HAL_DIR/.uv-cache"
 # uv's 30s default timeout is too tight for large wheels.
   export UV_HTTP_TIMEOUT=180
+  # Pollen sets UV_GIT_LFS=1 system-wide; it would re-lock HAL's lerobot source
+  # with LFS on, so the venv no longer matches uv.lock (software-update unsets it too).
+  unset UV_GIT_LFS
   retry "'$UV' sync --python 3.12 --extra hardware --extra reachy" 3 5 \
     || die "uv sync failed 3 times (network?). The cache is kept — re-run to resume."
   "$UV" cache prune >/dev/null 2>&1 || true

@@ -42,6 +42,16 @@ class HALUpdateTests(unittest.TestCase):
             capture_output=True, text=True,
         )
 
+    def test_hal_sync_ignores_uv_git_lfs(self):
+        # Pollen's Reachy image exports UV_GIT_LFS=1; with it, uv sync --locked
+        # reports HAL's uv.lock (lerobot git source) as stale and every update fails.
+        script = SCRIPT.read_text()
+        hal = script[script.index('elif [ "$APP" = "hal" ]'):]
+        unset = hal.find("unset UV_GIT_LFS")
+        self.assertNotEqual(unset, -1, "HAL staging must unset UV_GIT_LFS")
+        self.assertLess(unset, hal.index("HAL_LOCK_ARGS+=(--locked)"))
+        self.assertLess(unset, hal.index("sync --python 3.12"))
+
     def make_uv(self, path, executable=True):
         candidate = self.root / path
         candidate.parent.mkdir(parents=True, exist_ok=True)

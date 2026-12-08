@@ -2112,6 +2112,10 @@ elif [ "$APP" = "hal" ]; then
     if [ -f "$ROLLBACK_DIR/hal.previous/.env" ]; then cp -a "$ROLLBACK_DIR/hal.previous/.env" "$DIR_TMP/.env" || exit 1; fi
     find "$UV_CACHE_DIR" -name "lerobot.egg-info" -type d 2>/dev/null | xargs rm -rf
     cd "$DIR_TMP" || exit 1
+    # Pollen's Reachy image sets UV_GIT_LFS=1 system-wide. It turns LFS on for
+    # HAL's git source (lerobot), which no longer matches uv.lock, so --locked
+    # refuses every update. HAL needs no LFS; scoped to this subshell.
+    unset UV_GIT_LFS
     HAL_LOCK_ARGS=()
     [ ! -f uv.lock ] || HAL_LOCK_ARGS+=(--locked)
     hal_uv_sync() {
