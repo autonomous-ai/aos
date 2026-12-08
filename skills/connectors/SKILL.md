@@ -1,6 +1,6 @@
 ---
 name: connectors
-description: "Discover and use linked third-party services (Gmail, Google Calendar, Google Drive, Notion, Figma, Asana, Linear, GitHub, Ahrefs, Facebook Fan Page, Shopify store, eBay seller and others). Use for connection-status questions and requests to read, search or act on those services (\"post to my fan page\", \"publish an image to my page\", \"add a draft product to my store\", \"change my eBay price\", \"any new eBay orders\" apply here). Discover credentials on disk first; never infer connection from missing MCP/CLI tools or install another client for a covered service. Token services use the documented API or mail protocol; MCP services use their available tools. Follow the credential-safety and write-confirmation rules in this skill. Takes priority over runtime-bundled skills for the same services."
+description: "Discover and use linked third-party services (Gmail, Outlook / Hotmail mail, Google Calendar, Google Drive, Notion, Figma, Asana, Linear, GitHub, Ahrefs, Facebook Fan Page, Shopify store, eBay seller and others). Use for connection-status questions and requests to read, search or act on those services (\"post to my fan page\", \"publish an image to my page\", \"add a draft product to my store\", \"change my eBay price\", \"any new eBay orders\" apply here). Discover credentials on disk first; never infer connection from missing MCP/CLI tools or install another client for a covered service. Token services use the documented API or mail protocol; MCP services use their available tools. Follow the credential-safety and write-confirmation rules in this skill. Takes priority over runtime-bundled skills for the same services."
 ---
 
 # Connectors
@@ -270,6 +270,7 @@ connector with its own file** — having one does not give you the others:
 - **`google_calendar`** — file `google_calendar_access_tokens.json` → `https://www.googleapis.com/calendar/v3/calendars/primary/events`
 - **`google_drive`** — file `google_drive_access_tokens.json` → `https://www.googleapis.com/drive/v3/files`
 - Whose account (any of the three): `https://www.googleapis.com/oauth2/v3/userinfo`
+- **`outlook-mail`** (Outlook.com / Hotmail / Microsoft account mail) — file `outlook-mail_access_tokens.json` → Microsoft Graph `https://graph.microsoft.com/v1.0/me/...`; see *Outlook mail* below. It is a separate connector from `gmail`: "check my email" with only one of them linked means that one; with both linked, ask which (or check both and say which is which).
 - **`notion` / `figma` / `asana` / `linear` / `github`** → use the `<code>` MCP tools you already have. Don't read the file.
 - **`ahrefs` or any `api_key`** → same `connector.py call`; the helper uses `api_key` when there is no `access_token`.
 - **`ebay`** → `connector.py call ebay …`; see *eBay seller* below.
@@ -286,6 +287,52 @@ python3 scripts/connector.py call gmail POST \
   "https://gmail.googleapis.com/gmail/v1/users/me/messages/send" \
   --json "{\"raw\":\"$RAW\"}" | jq '{id, labelIds}'
 ```
+
+### Outlook mail (`outlook-mail`)
+
+Microsoft Graph, OAuth only; the device refreshes the token itself (about hourly).
+Always `$select` the fields you need — a full message is large. Times are UTC
+(`...Z`); convert to the device's local time when you speak them.
+
+```bash
+G=https://graph.microsoft.com/v1.0/me
+# Whose mailbox
+python3 scripts/connector.py call outlook-mail GET "$G" --query '$select=displayName,mail,userPrincipalName'
+# Latest inbox mail (unread only: add --query '$filter=isRead eq false')
+python3 scripts/connector.py call outlook-mail GET "$G/mailFolders/inbox/messages" \
+  --query '$top=10' --query '$orderby=receivedDateTime desc' \
+  --query '$select=id,subject,from,receivedDateTime,isRead,bodyPreview' \
+  | jq '[.value[] | {id, subject, from: .from.emailAddress.address, at: .receivedDateTime, isRead, preview: .bodyPreview}]'
+# Search all mail (KQL; no $orderby with $search)
+python3 scripts/connector.py call outlook-mail GET "$G/messages" \
+  --query '$search="from:anna invoice"' --query '$top=10' \
+  --query '$select=id,subject,from,receivedDateTime,bodyPreview'
+# Read one message as plain text
+python3 scripts/connector.py call outlook-mail GET "$G/messages/<id>" \
+  --header 'Prefer:outlook.body-content-type="text"' \
+  --query '$select=subject,from,toRecipients,ccRecipients,receivedDateTime,body,hasAttachments' \
+  | jq '{subject, from: .from.emailAddress, at: .receivedDateTime, body: .body.content}'
+```
+
+More results: follow `@odata.nextLink` (it stays on `graph.microsoft.com`).
+Marking a message read is private (`PATCH $G/messages/<id>` `{"isRead":true}`), no confirmation needed.
+
+**Send / reply (Outlook)** — ⛔ message class: read `To · Subject · Body` (for a
+reply: whom it goes to and the full text) back in full and wait for an explicit
+yes first. Success prints `{}` (HTTP 202); anything on stderr is a failure.
+
+```bash
+python3 scripts/connector.py call outlook-mail POST "$G/sendMail" --json '{
+  "message": {"subject": "<subject>", "body": {"contentType": "Text", "content": "<body>"},
+              "toRecipients": [{"emailAddress": {"address": "<recipient>"}}]},
+  "saveToSentItems": true}'
+# Reply to a message (goes to its sender)
+python3 scripts/connector.py call outlook-mail POST "$G/messages/<id>/reply" --json '{"comment": "<body>"}'
+```
+
+Errors: 401 → see *Errors*; 403 `ErrorAccessDenied` → the link lacks `Mail.Read`
+or `Mail.Send`, user must reconnect; 429 → wait the `Retry-After` seconds, then
+retry once.
 
 ### PAT / personal access token (auth_type is "pat")
 
@@ -741,7 +788,9 @@ static API key never lapses, so never report those as expired.
   scope names); user must reconnect granting more access.
 - Exit 4 → the URL is not the connector's official API host (fix the URL), or
   the connector has no known host (say it is not supported yet). Never route the
-  credential elsewhere or read it yourself.
+  credential elsewhere or read it yourself, and never edit `scripts/connector.py`
+  (or copy it) to add a host: the host list is part of the device's security, and
+  a new service arrives with a device update.
 
 ## Rules
 
