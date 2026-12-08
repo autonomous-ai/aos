@@ -981,6 +981,13 @@ bằng bộ cài của astral cho đúng bản này, với `UV_UNMANAGED_INSTALL
 receipt và không sửa PATH. uv có sẵn của máy giữ nguyên. Nếu cài lỗi, cập nhật
 dừng trước khi HAL bị dừng.
 
+Lúc sync, updater bỏ biến `UV_GIT_LFS`. Image Reachy Mini của Pollen đặt
+`UV_GIT_LFS=1` cho toàn hệ thống (`/etc/environment` và `system.conf.d` của
+systemd). Khi đó uv bật LFS cho git source `lerobot` của HAL, còn `uv.lock` ghi
+nó không có LFS, nên `--locked` báo "The lockfile at `uv.lock` needs to be
+updated" và máy rollback. HAL không cần file LFS nào. `spike-hal.sh` cũng bỏ
+biến này.
+
 Trước khi dừng HAL, script chọn Python extras theo `DEVICE_TYPE` trong `/opt/hal/.env`, fallback sang
 `device_type` trong `/root/config/config.json`: `reachy-mini` dùng `hardware + reachy`
 để giữ Pollen SDK; các thiết bị khác dùng `hardware + aec + pipecat`.

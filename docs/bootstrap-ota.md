@@ -1013,6 +1013,13 @@ if that one is new enough. Otherwise it installs the pinned uv (`HAL_UV_PIN`,
 `UV_UNMANAGED_INSTALL`, which writes no receipt and changes no PATH. The device's
 own uv is left as it is. A failed install stops the update before HAL is stopped.
 
+The sync runs with `UV_GIT_LFS` unset. Pollen's Reachy Mini image sets
+`UV_GIT_LFS=1` system-wide (`/etc/environment` and systemd's `system.conf.d`).
+uv then requests LFS for HAL's `lerobot` git source, which `uv.lock` records
+without LFS, so `--locked` fails with "The lockfile at `uv.lock` needs to be
+updated" and the device rolls back. HAL needs no LFS files. `spike-hal.sh`
+unsets it too.
+
 Before stopping HAL, the updater selects Python extras from `DEVICE_TYPE` in `/opt/hal/.env`, falling back to
 `device_type` in `/root/config/config.json`: `reachy-mini` uses `hardware + reachy`
 to retain the Pollen SDK; every other device uses `hardware + aec + pipecat`.
